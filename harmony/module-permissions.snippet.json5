@@ -1,0 +1,22 @@
+// 把下面 requestPermissions 合并进工程 entry/src/main/module.json5 的 module 对象里
+// （不要整个覆盖 module.json5，只加这一段）。INTERNET 聊天/识图/语音上传要用，
+// MICROPHONE 语音录音要用，reason 写明用途，usedScene 声明使用场景。
+{
+  "module": {
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET"
+      },
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:mic_reason",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      }
+    ]
+  }
+}
+// 还要在 entry/src/main/resources/base/element/string.json 里加一条：
+// { "name": "mic_reason", "value": "语音输入需要使用麦克风录音" }

@@ -1,0 +1,11 @@
+.env
+*.keystore
+*.apk
+*.hap
+__pycache__/
+*.pyc
+android-build/
+build/
+.gradle/
+chatlog.jsonl
+*.log

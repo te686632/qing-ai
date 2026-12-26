@@ -1,0 +1,50 @@
+// ===== 项目根目录 build.gradle / settings.gradle 关键片段 =====
+// 用 Android Studio 新建 "Empty Views Activity" 工程（语言 Kotlin）时，
+// 这些一般已自动生成，只需核对版本，不要整段覆盖。
+
+// settings.gradle（插件仓库，默认已有）
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+// 根目录 build.gradle（默认已有，版本以 Android Studio 生成的为准）
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+    id 'org.jetbrains.kotlin.android' version '2.0.20' apply false
+}
+
+// ===== app/build.gradle 关键片段 =====
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.qing.aiassistant'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.qing.aiassistant"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    // 本 MVP 零第三方依赖：UI 用原生 View，网络用 HttpURLConnection，
+    // JSON 用系统自带 org.json。不需要加任何库就能跑。
+    // 后续升级可加：androidx.recyclerview、OkHttp、Kotlin 协程等。
+}
