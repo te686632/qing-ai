@@ -15,7 +15,7 @@ $ErrorActionPreference = "Continue"
 while ($true) {
   $log = "C:\muse\cf.log"
   if (Test-Path $log) { Remove-Item $log -Force }
-  $p = Start-Process -FilePath "C:\muse\cloudflared.exe" -ArgumentList "tunnel","--url","tcp://localhost:22","--logfile",$log -PassThru -WindowStyle Hidden
+  $p = Start-Process -FilePath "C:\muse\cloudflared.exe" -ArgumentList "tunnel","--protocol","http2","--url","tcp://localhost:22","--logfile",$log -PassThru -WindowStyle Hidden
   $hostName = $null
   for ($i=0; $i -lt 60; $i++) {
     Start-Sleep -Seconds 2
