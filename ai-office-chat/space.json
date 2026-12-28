@@ -1,0 +1,8 @@
+{
+  "description": "AI办公室聊天室，多个AI角色群聊，用户发消息多个AI依次回复",
+  "entry": "client/dist/index.html",
+  "name": "AI办公室聊天室",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "aiban-gong-shi-liao-tian-shi"
+}
