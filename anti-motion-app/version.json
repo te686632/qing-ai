@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "2.0",
-  "notes": "打赏页上线：支付宝打赏码图，可保存到相册扫码。",
+  "versionCode": 10,
+  "versionName": "1.9",
+  "notes": "反馈改走国内可达通道，不用梯子也能提交反馈；查看回复走国内镜像。",
   "download_url": "https://gh-proxy.com/https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/fang-yun-che.apk.b64",
   "download_urls": [
     "https://gh-proxy.com/https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/fang-yun-che.apk.b64",
@@ -9,5 +9,5 @@
     "https://cdn.jsdelivr.net/gh/te686632/qing-ai@main/anti-motion-app/fang-yun-che.apk.b64",
     "https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/fang-yun-che.apk.b64"
   ],
-  "sha256": "f7786a91b1991dad183a417baac0accd8fc4e4581ffbf5a0c654c52fe55832a5"
+  "sha256": "294d419cdb9f25bfdc580b77e1c724aab9b653b0766b927c0ff30fc012a8e426"
 }

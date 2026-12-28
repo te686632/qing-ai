@@ -20,8 +20,8 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     companion object {
         const val BACKEND = "https://your-feedback-server.example.com"
-        const val VERSION_CODE = 11
-        const val VERSION_NAME = "2.0"
+        const val VERSION_CODE = 10
+        const val VERSION_NAME = "1.9"
         // 更新检查走 GitHub 国内镜像（国外服务器国内连不上），逐个试，最后兜底原服务器
         val UPDATE_URLS = arrayOf(
             "https://gh-proxy.com/https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/version.json",
@@ -345,56 +345,9 @@ class MainActivity : Activity() {
         catch (e: Exception) { Toast.makeText(this, "打不开安装界面：${e.message}", Toast.LENGTH_LONG).show() }
     }
     private fun showDonate() {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(40, 24, 40, 8)
-        }
-        val img = ImageView(this).apply {
-            adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER
-            val resId = resources.getIdentifier("donate", "drawable", packageName)
-            if (resId != 0) setImageResource(resId)
-        }
-        val dm = resources.displayMetrics
-        box.addView(img, LinearLayout.LayoutParams(-1, (dm.heightPixels * 0.62).toInt()))
-        box.addView(TextView(this).apply {
-            text = "❤️ 感谢支持！保存图片后，打开支付宝扫一扫选相册即可打赏。"
-            textSize = 14f; gravity = Gravity.CENTER; setPadding(8, 24, 8, 8)
-            setTextColor(Color.parseColor("#476B58"))
-        })
-        val scroll = ScrollView(this).apply { addView(box) }
         AlertDialog.Builder(this).setTitle("打赏支持")
-            .setView(scroll)
-            .setPositiveButton("保存图片") { _, _ -> saveDonateImage() }
-            .setNegativeButton("关闭", null).show()
-    }
-    private fun saveDonateImage() {
-        try {
-            val resId = resources.getIdentifier("donate", "drawable", packageName)
-            val bmp = BitmapFactory.decodeResource(resources, resId)
-                ?: throw Exception("图片读取失败")
-            val name = "fang-yun-che-donate.jpg"
-            if (Build.VERSION.SDK_INT >= 29) {
-                val values = ContentValues().apply {
-                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
-                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
-                        android.os.Environment.DIRECTORY_PICTURES + "/防晕车")
-                }
-                val uri = contentResolver.insert(
-                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: throw Exception("保存失败")
-                contentResolver.openOutputStream(uri)?.use {
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 95, it)
-                } ?: throw Exception("保存失败")
-            } else {
-                @Suppress("DEPRECATION")
-                android.provider.MediaStore.Images.Media.insertImage(
-                    contentResolver, bmp, name, "防晕车打赏")
-            }
-            Toast.makeText(this, "已保存到相册，打开支付宝扫一扫选它 ❤️",
-                Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "保存失败：${e.message}", Toast.LENGTH_LONG).show()
-        }
+            .setMessage("打赏暂未开放，感谢支持 ❤️")
+            .setPositiveButton("好", null).show()
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {

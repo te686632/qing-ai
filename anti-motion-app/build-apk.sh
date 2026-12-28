@@ -7,14 +7,13 @@ BT=$SDK/build-tools/34.0.0
 ANDROID_JAR=$SDK/platforms/android-34/android.jar
 APP=$HOME/workspace/anti-motion-app
 BUILD=$APP/build
-rm -rf $BUILD && mkdir -p $BUILD/dex $BUILD/res/drawable $BUILD/res/drawable-nodpi $BUILD/res/mipmap-anydpi-v26 $BUILD/compiled
-cp $APP/src/donate.jpg $BUILD/res/drawable-nodpi/donate.jpg
+rm -rf $BUILD && mkdir -p $BUILD/dex $BUILD/res/drawable $BUILD/res/mipmap-anydpi-v26 $BUILD/compiled
 cat > $BUILD/AndroidManifest.xml <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.qing.antimotion"
-    android:versionCode="11"
-    android:versionName="2.0">
+    android:versionCode="10"
+    android:versionName="1.9">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -101,7 +100,7 @@ cat > $BUILD/res/drawable/ic_launcher.xml <<'VXML'
 </vector>
 VXML
 $BT/aapt2 compile --dir $BUILD/res -o $BUILD/compiled/res.zip
-$BT/aapt2 link -o $BUILD/unsigned.apk -I $ANDROID_JAR --manifest $BUILD/AndroidManifest.xml --min-sdk-version 24 --target-sdk-version 34 --version-code 11 --version-name 2.0 $BUILD/compiled/res.zip
+$BT/aapt2 link -o $BUILD/unsigned.apk -I $ANDROID_JAR --manifest $BUILD/AndroidManifest.xml --min-sdk-version 24 --target-sdk-version 34 --version-code 10 --version-name 1.9 $BUILD/compiled/res.zip
 cd $BUILD/dex && zip -q $BUILD/unsigned.apk classes.dex
 $BT/zipalign -f 4 $BUILD/unsigned.apk $BUILD/aligned.apk
 if [ ! -f $APP/debug.keystore ]; then
@@ -109,9 +108,9 @@ if [ ! -f $APP/debug.keystore ]; then
   else keytool -genkeypair -keystore $APP/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1; fi
 fi
 mkdir -p $HOME/workspace/your_files
-$BT/apksigner sign --ks $APP/debug.keystore --ks-pass pass:android --key-pass pass:android --out $HOME/workspace/your_files/fang-yun-che-2.0.apk $BUILD/aligned.apk
+$BT/apksigner sign --ks $APP/debug.keystore --ks-pass pass:android --key-pass pass:android --out $HOME/workspace/your_files/fang-yun-che-1.9.apk $BUILD/aligned.apk
 echo "== verify =="
-$BT/apksigner verify --verbose $HOME/workspace/your_files/fang-yun-che-2.0.apk
-$BT/aapt dump badging $HOME/workspace/your_files/fang-yun-che-2.0.apk | head -8
-cp $HOME/workspace/your_files/fang-yun-che-2.0.apk $HOME/workspace/your_files/fang-yun-che.apk
-ls -lh $HOME/workspace/your_files/fang-yun-che-2.0.apk
+$BT/apksigner verify --verbose $HOME/workspace/your_files/fang-yun-che-1.9.apk
+$BT/aapt dump badging $HOME/workspace/your_files/fang-yun-che-1.9.apk | head -8
+cp $HOME/workspace/your_files/fang-yun-che-1.9.apk $HOME/workspace/your_files/fang-yun-che.apk
+ls -lh $HOME/workspace/your_files/fang-yun-che-1.9.apk
