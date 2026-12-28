@@ -1,0 +1,30 @@
+name: Qing AI autotest
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run autotest on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          profile: pixel_6
+          script: bash autotest.sh
+
+      - name: Upload autotest artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qing-ai-autotest
+          path: |
+            *.png
+            *.xml
+            *.txt
+          if-no-files-found: ignore
