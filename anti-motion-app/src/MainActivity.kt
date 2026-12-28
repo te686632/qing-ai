@@ -20,8 +20,16 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     companion object {
         const val BACKEND = "https://your-feedback-server.example.com"
-        const val VERSION_CODE = 8
-        const val VERSION_NAME = "1.7"
+        const val VERSION_CODE = 9
+        const val VERSION_NAME = "1.8"
+        // 更新检查走 GitHub 国内镜像（国外服务器国内连不上），逐个试，最后兜底原服务器
+        val UPDATE_URLS = arrayOf(
+            "https://gh-proxy.com/https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/version.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/version.json",
+            "https://cdn.jsdelivr.net/gh/te686632/qing-ai@main/anti-motion-app/version.json",
+            "https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/version.json",
+            "$BACKEND/antimotion/version"
+        )
     }
     private var feedbackImageUri: Uri? = null
     private var feedbackImageLabel: TextView? = null
@@ -232,39 +240,101 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun fetchJson(url: String): JSONObject {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 8000; conn.readTimeout = 8000
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("User-Agent", "AntiMotion/$VERSION_NAME")
+        if (conn.responseCode !in 200..299) throw Exception("服务器 ${conn.responseCode}")
+        return JSONObject(conn.inputStream.bufferedReader().readText())
+    }
     private fun checkUpdate(manual: Boolean) {
         if (manual) Toast.makeText(this, "检查更新中…", Toast.LENGTH_SHORT).show()
         Thread {
-            try {
-                val conn = URL("$BACKEND/antimotion/version").openConnection() as HttpURLConnection
-                conn.connectTimeout = 8000; conn.readTimeout = 8000
-                if (conn.responseCode !in 200..299) throw Exception("服务器 ${conn.responseCode}")
-                val json = JSONObject(conn.inputStream.bufferedReader().readText())
-                val code = json.optInt("versionCode", VERSION_CODE)
-                val name = json.optString("versionName", VERSION_NAME)
-                val notes = json.optString("notes", "")
-                val url = json.optString("download_url", "$BACKEND/antimotion/download")
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    if (code > VERSION_CODE) {
-                        AlertDialog.Builder(this).setTitle("发现新版本 $name")
-                            .setMessage("当前版本 $VERSION_NAME" + if (notes.isNotEmpty()) "\n\n$notes" else "")
-                            .setPositiveButton("下载更新") { _, _ ->
-                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                                catch (e: Exception) { Toast.makeText(this, "打不开下载链接", Toast.LENGTH_LONG).show() }
-                            }
-                            .setNegativeButton("稍后再说", null).show()
-                    } else if (manual) {
-                        AlertDialog.Builder(this).setTitle("已是最新版本")
-                            .setMessage("当前版本 $VERSION_NAME").setPositiveButton("好", null).show()
-                    }
-                }
-            } catch (e: Exception) {
+            var lastErr: Exception? = null
+            var json: JSONObject? = null
+            for (u in UPDATE_URLS) {
+                try { json = fetchJson(u); break } catch (e: Exception) { lastErr = e }
+            }
+            if (json == null) {
                 if (manual) runOnUiThread {
-                    Toast.makeText(this, "检查更新失败：${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "检查更新失败：${lastErr?.message}", Toast.LENGTH_LONG).show()
+                }
+                return@Thread
+            }
+            val code = json.optInt("versionCode", VERSION_CODE)
+            val name = json.optString("versionName", VERSION_NAME)
+            val notes = json.optString("notes", "")
+            val urls = mutableListOf<String>()
+            json.optJSONArray("download_urls")?.let { arr ->
+                for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let { urls.add(it) }
+            }
+            json.optString("download_url").takeIf { it.isNotEmpty() && it !in urls }?.let { urls.add(it) }
+            if (urls.isEmpty()) urls.add("$BACKEND/antimotion/download")
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (code > VERSION_CODE) {
+                    AlertDialog.Builder(this).setTitle("发现新版本 $name")
+                        .setMessage("当前版本 $VERSION_NAME" + if (notes.isNotEmpty()) "\n\n$notes" else "")
+                        .setPositiveButton("下载更新") { _, _ -> downloadAndInstall(urls) }
+                        .setNegativeButton("稍后再说", null).show()
+                } else if (manual) {
+                    AlertDialog.Builder(this).setTitle("已是最新版本")
+                        .setMessage("当前版本 $VERSION_NAME").setPositiveButton("好", null).show()
                 }
             }
         }.start()
+    }
+    private fun downloadAndInstall(urls: List<String>) {
+        val dlg = AlertDialog.Builder(this).setTitle("下载更新中…")
+            .setMessage("正在下载，请稍等").setCancelable(false).create()
+        dlg.show()
+        Thread {
+            var lastErr: Exception? = null
+            var ok = false
+            val outFile = File(cacheDir, "update.apk")
+            for (u in urls) {
+                try {
+                    val conn = URL(u).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 10000; conn.readTimeout = 60000
+                    conn.instanceFollowRedirects = true
+                    conn.setRequestProperty("User-Agent", "AntiMotion/$VERSION_NAME")
+                    if (conn.responseCode !in 200..299) throw Exception("服务器 ${conn.responseCode}")
+                    // GitHub 仓库里 APK 以 base64 文本存放（.b64），下载后解码还原
+                    val input: InputStream = if (u.contains(".b64"))
+                        android.util.Base64InputStream(conn.inputStream, android.util.Base64.DEFAULT)
+                    else conn.inputStream
+                    input.use { ins -> outFile.outputStream().use { ins.copyTo(it) } }
+                    if (outFile.length() < 100_000) throw Exception("下载文件太小")
+                    ok = true; break
+                } catch (e: Exception) { lastErr = e }
+            }
+            runOnUiThread {
+                dlg.dismiss()
+                if (!ok) {
+                    Toast.makeText(this, "下载失败：${lastErr?.message}", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                installApk(outFile)
+            }
+        }.start()
+    }
+    private fun installApk(file: File) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "请允许「安装未知应用」后，再点一次检查更新", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")))
+            } catch (e: Exception) { }
+            return
+        }
+        val uri = Uri.parse("content://com.qing.antimotion.apkprovider/update.apk")
+        val i = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try { startActivity(i) }
+        catch (e: Exception) { Toast.makeText(this, "打不开安装界面：${e.message}", Toast.LENGTH_LONG).show() }
     }
     private fun showDonate() {
         AlertDialog.Builder(this).setTitle("打赏支持")
@@ -463,6 +533,21 @@ class AntiMotionTileService : TileService() {
             @Suppress("DEPRECATION") startActivityAndCollapse(i)
         }
     }
+}
+
+// 把下载好的 update.apk 提供给系统安装器
+class ApkProvider : ContentProvider() {
+    override fun onCreate() = true
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        val f = File(context!!.cacheDir, "update.apk")
+        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+    override fun getType(uri: Uri) = "application/vnd.android.package-archive"
+    override fun query(uri: Uri, p: Array<out String>?, s: String?,
+                       a: Array<out String>?, o: String?): android.database.Cursor? = null
+    override fun insert(uri: Uri, v: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
 }
 
 class FlowerView(ctx: Context) : View(ctx) {

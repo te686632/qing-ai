@@ -10,9 +10,9 @@
 - 打赏入口（暂未开放）
 
 ## 说明
-- 版本 1.7（versionCode 8），包名 com.qing.antimotion
+- 版本 1.8（versionCode 9），包名 com.qing.antimotion
 - 源码中的 BACKEND 为占位地址，自行部署反馈/更新服务后替换
-- 更新接口：GET /antimotion/version 返回 {versionCode, versionName, notes, download_url}
+- 更新检查：查本目录 version.json（GitHub 国内镜像 gh-proxy 等逐个试），APK 以 fang-yun-che.apk.b64 存放，App 下载后自动解码安装
 - 非医疗器械，仅辅助缓解乘车不适，驾驶员请勿使用
 
 作者：Qing（GitHub te686632）
