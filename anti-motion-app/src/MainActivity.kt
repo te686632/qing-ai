@@ -20,8 +20,8 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     companion object {
         const val BACKEND = "https://your-feedback-server.example.com"
-        const val VERSION_CODE = 9
-        const val VERSION_NAME = "1.8"
+        const val VERSION_CODE = 10
+        const val VERSION_NAME = "1.9"
         // 更新检查走 GitHub 国内镜像（国外服务器国内连不上），逐个试，最后兜底原服务器
         val UPDATE_URLS = arrayOf(
             "https://gh-proxy.com/https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/version.json",
@@ -29,6 +29,14 @@ class MainActivity : Activity() {
             "https://cdn.jsdelivr.net/gh/te686632/qing-ai@main/anti-motion-app/version.json",
             "https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/version.json",
             "$BACKEND/antimotion/version"
+        )
+        // 反馈走国内可达的邮件通道（原服务器国内连不上），失败再兜底原服务器
+        const val FEEDBACK_URL = "https://formsubmit.co/ajax/89bed66080c9d3261b1716843b8f2574"
+        val REPLY_URLS = arrayOf(
+            "https://gh-proxy.com/https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/replies.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/replies.json",
+            "https://cdn.jsdelivr.net/gh/te686632/qing-ai@main/anti-motion-app/replies.json",
+            "https://raw.githubusercontent.com/te686632/qing-ai/main/anti-motion-app/replies.json"
         )
     }
     private var feedbackImageUri: Uri? = null
@@ -370,7 +378,7 @@ class MainActivity : Activity() {
             }
         })
         box.addView(TextView(this).apply {
-            text = "\n隐私说明：提交后，文字和所选截图会上传到开发者服务器用于处理反馈，请勿包含密码、验证码等敏感信息。"
+            text = "\n隐私说明：提交后，文字和所选截图会发送到开发者邮箱用于处理反馈，请勿包含密码、验证码等敏感信息。"
             textSize = 13f; setTextColor(Color.parseColor("#888888"))
         })
         val dlg = AlertDialog.Builder(this).setTitle("反馈").setView(box)
@@ -398,7 +406,7 @@ class MainActivity : Activity() {
         })
         dlg.show()
     }
-    private fun imageBase64(uri: Uri): String {
+    private fun imageJpegBytes(uri: Uri): ByteArray {
         val bmp = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
             ?: throw Exception("截图读取失败")
         val max = 1280
@@ -407,53 +415,111 @@ class MainActivity : Activity() {
             bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
         val baos = ByteArrayOutputStream()
         out.compress(Bitmap.CompressFormat.JPEG, 80, baos)
-        return android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+        return baos.toByteArray()
     }
+    private fun imageBase64(uri: Uri): String =
+        android.util.Base64.encodeToString(imageJpegBytes(uri), android.util.Base64.NO_WRAP)
     private fun submitFeedback(text: String, uri: Uri?, cb: (Boolean, String) -> Unit) {
         Thread {
+            val id = "fb-" + System.currentTimeMillis().toString(36) + "-" +
+                (1000..9999).random()
+            var lastErr = ""
+            // 主通道：国内可达的邮件反馈（截图作附件）
+            try {
+                val boundary = "----AntiMotion" + System.currentTimeMillis()
+                val conn = URL(FEEDBACK_URL).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 30000
+                conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                conn.setRequestProperty("Accept", "application/json")
+                conn.setRequestProperty("Referer", "https://github.com/te686632/qing-ai")
+                conn.setRequestProperty("Origin", "https://github.com")
+                conn.doOutput = true
+                conn.outputStream.use { out ->
+                    fun field(name: String, value: String) {
+                        out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n").toByteArray(Charsets.UTF_8))
+                    }
+                    field("_subject", "防晕车反馈 $id")
+                    field("_captcha", "false")
+                    field("feedback_id", id)
+                    field("app_version", VERSION_NAME)
+                    field("message", text.ifEmpty { "（只发了截图）" })
+                    if (uri != null) {
+                        out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"screenshot.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").toByteArray(Charsets.UTF_8))
+                        out.write(imageJpegBytes(uri)); out.write("\r\n".toByteArray())
+                    }
+                    out.write(("--$boundary--\r\n").toByteArray())
+                }
+                val resp = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.readText() ?: ""
+                val json = try { JSONObject(resp) } catch (e: Exception) { JSONObject() }
+                if (conn.responseCode in 200..299 && json.optString("success") == "true") {
+                    saveFeedback(id, text); cb(true, "反馈ID：$id"); return@Thread
+                }
+                lastErr = json.optString("message", resp).take(120)
+            } catch (e: Exception) { lastErr = e.message ?: "网络错误" }
+            // 兜底：原服务器（国内可能连不上）
             try {
                 val body = JSONObject().put("text", text).put("app_version", VERSION_NAME)
                 if (uri != null) body.put("image_base64", imageBase64(uri)).put("image_ext", "jpg")
                 val conn = URL("$BACKEND/feedback").openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 30000
+                conn.requestMethod = "POST"; conn.connectTimeout = 10000; conn.readTimeout = 20000
                 conn.setRequestProperty("Content-Type", "application/json"); conn.doOutput = true
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val resp = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
                     .bufferedReader().readText()
                 val json = JSONObject(resp)
                 if (conn.responseCode in 200..299) {
-                    val id = json.optString("id")
-                    getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                        .putString("last_feedback_id", id).apply()
-                    cb(true, "反馈ID：$id")
-                } else cb(false, "提交失败：" + json.optString("error", resp))
-            } catch (e: Exception) { cb(false, "提交失败：${e.message}") }
+                    val sid = json.optString("id").ifEmpty { id }
+                    saveFeedback(sid, text); cb(true, "反馈ID：$sid"); return@Thread
+                }
+                lastErr = json.optString("error", resp)
+            } catch (e: Exception) { if (lastErr.isEmpty()) lastErr = e.message ?: "网络错误" }
+            cb(false, "提交失败：$lastErr")
         }.start()
     }
+    private fun saveFeedback(id: String, text: String) {
+        getSharedPreferences("cfg", MODE_PRIVATE).edit()
+            .putString("last_feedback_id", id)
+            .putString("last_feedback_text", text).apply()
+    }
     private fun checkReply() {
-        val id = getSharedPreferences("cfg", MODE_PRIVATE).getString("last_feedback_id", "") ?: ""
+        val prefs = getSharedPreferences("cfg", MODE_PRIVATE)
+        val id = prefs.getString("last_feedback_id", "") ?: ""
         if (id.isEmpty()) {
             Toast.makeText(this, "还没提交过反馈", Toast.LENGTH_SHORT).show(); return
         }
+        val myText = prefs.getString("last_feedback_text", "") ?: ""
         Toast.makeText(this, "查询中…", Toast.LENGTH_SHORT).show()
         Thread {
-            try {
-                val conn = URL("$BACKEND/feedback/$id").openConnection() as HttpURLConnection
-                conn.connectTimeout = 15000; conn.readTimeout = 30000
-                val resp = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
-                    .bufferedReader().readText()
-                val json = JSONObject(resp)
-                val msg = if (conn.responseCode in 200..299) {
-                    val reply = json.optString("reply")
-                    "你的反馈（${json.optString("ts")}）：\n${json.optString("text")}\n\n" +
-                    if (reply.isEmpty()) "⏳ 还没回复，稍后再来看看" else "📩 回复：$reply"
-                } else "查询失败：" + json.optString("error", resp)
-                runOnUiThread {
-                    AlertDialog.Builder(this).setTitle("反馈回复").setMessage(msg)
-                        .setPositiveButton("好", null).show()
-                }
-            } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "查询失败：${e.message}", Toast.LENGTH_LONG).show() }
+            var reply = ""
+            // 回复走 GitHub 国内镜像，和更新检查同一条路
+            for (u in REPLY_URLS) {
+                try {
+                    val conn = URL(u).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 10000; conn.readTimeout = 15000
+                    conn.setRequestProperty("User-Agent", "AntiMotion/$VERSION_NAME")
+                    if (conn.responseCode in 200..299) {
+                        val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                        reply = json.optJSONObject("replies")?.optString(id) ?: ""
+                        break
+                    }
+                } catch (e: Exception) { /* 试下一个镜像 */ }
+            }
+            if (reply.isEmpty()) {
+                try {
+                    val conn = URL("$BACKEND/feedback/$id").openConnection() as HttpURLConnection
+                    conn.connectTimeout = 8000; conn.readTimeout = 12000
+                    if (conn.responseCode in 200..299) {
+                        reply = JSONObject(conn.inputStream.bufferedReader().readText())
+                            .optString("reply")
+                    }
+                } catch (e: Exception) { /* 国内连不上就当还没回复 */ }
+            }
+            val msg = "你的反馈：\n${myText.ifEmpty { "（截图反馈）" }}\n\n" +
+                if (reply.isEmpty()) "⏳ 还没回复，稍后再来看看" else "📩 回复：$reply"
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle("反馈回复").setMessage(msg)
+                    .setPositiveButton("好", null).show()
             }
         }.start()
     }
